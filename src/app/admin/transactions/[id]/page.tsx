@@ -31,6 +31,8 @@ export default function AdminTransactionDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [transferRef, setTransferRef] = useState("");
   const [notes, setNotes] = useState("");
+  const [transferReceipt, setTransferReceipt] = useState<File | null>(null);
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const supabase = createSupabaseBrowser();
 
   useEffect(() => {
@@ -101,10 +103,32 @@ export default function AdminTransactionDetailPage() {
 
   const handleMarkCompleted = async () => {
     if (!transferRef.trim()) return;
+    setActionLoading(true);
+
+    let receiptUrl: string | null = null;
+    if (transferReceipt) {
+      setUploadingReceipt(true);
+      const ext = transferReceipt.name.split(".").pop();
+      const fileName = `admin/${txn!.id}/receipt-${Date.now()}.${ext}`;
+      const { error } = await supabase.storage
+        .from("payment-receipts")
+        .upload(fileName, transferReceipt);
+      if (error) {
+        console.error("Receipt upload error:", error);
+        setActionLoading(false);
+        setUploadingReceipt(false);
+        return;
+      }
+      receiptUrl = `/api/receipt?path=${encodeURIComponent(fileName)}`;
+      setUploadingReceipt(false);
+    }
+
     await handleStatusUpdate("completed", {
       transfer_reference: transferRef,
-    }, `Transfer completed. Reference: ${transferRef}`);
+      transfer_receipt_url: receiptUrl,
+    }, `Transfer completed. Reference: ${transferRef}${receiptUrl ? ". Receipt uploaded." : ""}`);
     setTransferRef("");
+    setTransferReceipt(null);
   };
 
   if (loading) {
@@ -224,6 +248,28 @@ export default function AdminTransactionDetailPage() {
             </div>
           )}
 
+          {txn.transfer_receipt_url && (() => {
+            const bucketMarker = "payment-receipts/"
+            const markerIndex = txn.transfer_receipt_url.indexOf(bucketMarker)
+            const receiptPath = markerIndex !== -1
+              ? txn.transfer_receipt_url.substring(markerIndex + bucketMarker.length)
+              : txn.transfer_receipt_url
+            return receiptPath ? (
+              <div className="bg-card rounded-xl border border-border p-6">
+                <h3 className="text-lg font-semibold text-card-foreground mb-3">Transfer Receipt</h3>
+                <a
+                  href={`/api/receipt?path=${encodeURIComponent(receiptPath)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
+                >
+                  <FileImage className="w-4 h-4" />
+                  View transfer receipt
+                </a>
+              </div>
+            ) : null
+          })()}
+
           {txn.transaction_history && txn.transaction_history.length > 0 && (
             <div className="bg-card rounded-xl border border-border p-6">
               <h3 className="text-lg font-semibold text-card-foreground mb-4 flex items-center gap-2">
@@ -316,23 +362,46 @@ export default function AdminTransactionDetailPage() {
             )}
 
             {txn.status === "transfer_in_progress" && (
-              <div className="space-y-3">
-                <p className="text-sm text-muted-foreground">Enter the transfer reference to complete.</p>
-                <input
-                  type="text"
-                  value={transferRef}
-                  onChange={(e) => setTransferRef(e.target.value)}
-                  placeholder="Transfer reference number"
-                  aria-label="Transfer reference number"
-                  className="w-full px-3 py-2.5 border border-input rounded-lg text-sm focus:ring-2 focus:ring-ring focus:border-ring outline-none"
-                />
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Upload the transfer receipt and enter the reference number.
+                </p>
+                <div>
+                  <label htmlFor="transfer-receipt" className="block text-sm font-medium text-foreground mb-1.5">
+                    Transfer Receipt (optional)
+                  </label>
+                  <input
+                    id="transfer-receipt"
+                    type="file"
+                    accept="image/*,.pdf"
+                    onChange={(e) => setTransferReceipt(e.target.files?.[0] || null)}
+                    className="w-full text-sm text-muted-foreground file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-primary/10 file:text-primary hover:file:bg-primary/20 file:cursor-pointer"
+                  />
+                  {transferReceipt && (
+                    <p className="text-xs text-primary mt-1">Selected: {transferReceipt.name}</p>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="transfer-ref" className="block text-sm font-medium text-foreground mb-1.5">
+                    Transfer Reference
+                  </label>
+                  <input
+                    id="transfer-ref"
+                    type="text"
+                    value={transferRef}
+                    onChange={(e) => setTransferRef(e.target.value)}
+                    placeholder="Transfer reference number"
+                    aria-label="Transfer reference number"
+                    className="w-full px-3 py-2.5 border border-input rounded-lg text-sm focus:ring-2 focus:ring-ring focus:border-ring outline-none"
+                  />
+                </div>
                 <button
                   onClick={handleMarkCompleted}
                   disabled={!transferRef.trim() || actionLoading}
                   className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 transition-colors"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  {actionLoading ? "Processing..." : "Mark Completed"}
+                  {actionLoading ? (uploadingReceipt ? "Uploading receipt..." : "Processing...") : "Mark Completed"}
                 </button>
               </div>
             )}
