@@ -22,6 +22,7 @@ import {
   History,
 } from "lucide-react";
 import Link from "next/link";
+import { extractReceiptPath } from "@/lib/utils";
 
 export default function AdminTransactionDetailPage() {
   const params = useParams();
@@ -200,12 +201,8 @@ export default function AdminTransactionDetailPage() {
             </div>
           </div>
 
-          {txn.payment_receipt_url && (() => {
-            const bucketMarker = "payment-receipts/"
-            const markerIndex = txn.payment_receipt_url.indexOf(bucketMarker)
-            const receiptPath = markerIndex !== -1
-              ? txn.payment_receipt_url.substring(markerIndex + bucketMarker.length)
-              : txn.payment_receipt_url
+          {(() => {
+            const receiptPath = extractReceiptPath(txn.payment_receipt_url)
             return receiptPath ? (
               <div className="bg-card rounded-xl border border-border p-6">
                 <h3 className="text-lg font-semibold text-card-foreground mb-3">Payment Receipt</h3>
@@ -248,12 +245,8 @@ export default function AdminTransactionDetailPage() {
             </div>
           )}
 
-          {txn.transfer_receipt_url && (() => {
-            const bucketMarker = "payment-receipts/"
-            const markerIndex = txn.transfer_receipt_url.indexOf(bucketMarker)
-            const receiptPath = markerIndex !== -1
-              ? txn.transfer_receipt_url.substring(markerIndex + bucketMarker.length)
-              : txn.transfer_receipt_url
+          {(() => {
+            const receiptPath = extractReceiptPath(txn.transfer_receipt_url)
             return receiptPath ? (
               <div className="bg-card rounded-xl border border-border p-6">
                 <h3 className="text-lg font-semibold text-card-foreground mb-3">Transfer Receipt</h3>

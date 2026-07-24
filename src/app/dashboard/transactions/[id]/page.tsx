@@ -21,6 +21,7 @@ import {
 import Link from "next/link";
 import { getStatusConfig, getStatusDescription } from "@/lib/status-config";
 import { createNotification } from "@/lib/database";
+import { extractReceiptPath } from "@/lib/utils";
 
 const bankOptions = [
   "Access Bank",
@@ -368,12 +369,8 @@ export default function TransactionDetailPage() {
               </p>
             </div>
           </div>
-          {txn.payment_receipt_url && (() => {
-            const bucketMarker = "payment-receipts/"
-            const markerIndex = txn.payment_receipt_url.indexOf(bucketMarker)
-            const receiptPath = markerIndex !== -1
-              ? txn.payment_receipt_url.substring(markerIndex + bucketMarker.length)
-              : txn.payment_receipt_url
+          {(() => {
+            const receiptPath = extractReceiptPath(txn.payment_receipt_url)
             return receiptPath ? (
               <div className="mt-4 pt-4 border-t border-border">
                 <p className="text-sm text-muted-foreground mb-2">Uploaded receipt:</p>
@@ -476,12 +473,8 @@ export default function TransactionDetailPage() {
         </div>
       )}
 
-      {txn.status === "completed" && txn.transfer_receipt_url && (() => {
-        const bucketMarker = "payment-receipts/"
-        const markerIndex = txn.transfer_receipt_url.indexOf(bucketMarker)
-        const receiptPath = markerIndex !== -1
-          ? txn.transfer_receipt_url.substring(markerIndex + bucketMarker.length)
-          : txn.transfer_receipt_url
+      {txn.status === "completed" && (() => {
+        const receiptPath = extractReceiptPath(txn.transfer_receipt_url)
         return receiptPath ? (
           <div className="bg-card rounded-xl border border-border p-6">
             <h3 className="text-lg font-semibold text-foreground mb-3">Transfer Receipt</h3>
