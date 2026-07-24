@@ -100,6 +100,21 @@ export default function TransactionDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id]);
 
+  useEffect(() => {
+    if (!params.id) return;
+    if (!txn || ["completed", "cancelled", "rejected"].includes(txn.status)) return;
+    const interval = setInterval(async () => {
+      const { data } = await supabase
+        .from("transactions")
+        .select("*")
+        .eq("id", params.id as string)
+        .single();
+      if (data) setTxn(data);
+    }, 10000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.id, txn?.status]);
+
   const handleReceiptUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !txn || !profile) return;
