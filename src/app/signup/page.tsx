@@ -56,13 +56,13 @@ export default function SignupPage() {
       const { error: authError } = await signUp(email.trim(), password, fullName.trim());
 
       if (authError) {
-        const msg = authError.message;
-        if (msg.includes("already registered")) {
+        const msg = authError.message.toLowerCase();
+        if (msg.includes("already registered") || msg.includes("already been registered")) {
           setError("An account with this email already exists. Please sign in instead.");
-        } else if (msg.includes("rate limit")) {
-          setError("Too many attempts. Please wait a moment and try again.");
+        } else if (msg.includes("rate limit") || msg.includes("too many") || msg.includes("security purposes")) {
+          setError("Too many attempts. Please wait a few minutes and try again.");
         } else {
-          setError(msg.length > 80 ? "Something went wrong. Please try again." : msg);
+          setError(msg.length > 80 ? "Something went wrong. Please try again." : authError.message);
         }
         setLoading(false);
         return;
