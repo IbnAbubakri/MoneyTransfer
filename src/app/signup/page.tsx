@@ -6,24 +6,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth-context";
-import { Eye, EyeOff, CheckCircle2 } from "lucide-react";
-
-const sanitize = (val: string) => val.replace(/<[^>]*>/g, '').trim();
-
-const getPasswordStrength = (password: string): { score: number; label: string; color: string } => {
-  let score = 0;
-  if (password.length >= 8) score++;
-  if (password.length >= 12) score++;
-  if (/[A-Z]/.test(password)) score++;
-  if (/[a-z]/.test(password)) score++;
-  if (/[0-9]/.test(password)) score++;
-  if (/[^A-Za-z0-9]/.test(password)) score++;
-
-  if (score <= 2) return { score, label: "Weak", color: "bg-destructive" };
-  if (score <= 3) return { score, label: "Fair", color: "bg-warning" };
-  if (score <= 4) return { score, label: "Good", color: "bg-primary" };
-  return { score, label: "Strong", color: "bg-success" };
-};
+import { Eye, EyeOff, CheckCircle2, Check } from "lucide-react";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -37,8 +20,6 @@ export default function SignupPage() {
   const [success, setSuccess] = useState(false);
   const [mounted, setMounted] = useState(false);
 
-  const strength = getPasswordStrength(password);
-
   useEffect(() => {
     setMounted(true);
   }, []);
@@ -49,47 +30,46 @@ export default function SignupPage() {
     }
   }, [user, authLoading, router]);
 
+  const passwordChecks = [
+    { label: "At least 8 characters", met: password.length >= 8 },
+    { label: "Contains uppercase letter", met: /[A-Z]/.test(password) },
+    { label: "Contains lowercase letter", met: /[a-z]/.test(password) },
+    { label: "Contains a number", met: /[0-9]/.test(password) },
+  ];
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
-    const cleanName = sanitize(fullName);
-    const cleanEmail = sanitize(email);
-
-    if (!cleanName) { setError("Full name is required"); return; }
-    if (!cleanEmail) { setError("Email is required"); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) { setError("Please enter a valid email address"); return; }
-    if (cleanEmail.length > 254) { setError("Email is too long"); return; }
+    if (!fullName.trim()) { setError("Full name is required"); return; }
+    if (!email.trim()) { setError("Email is required"); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setError("Please enter a valid email address"); return; }
     if (!password) { setError("Password is required"); return; }
     if (password.length < 8) { setError("Password must be at least 8 characters"); return; }
-    if (password.length > 128) { setError("Password must be 128 characters or fewer"); return; }
-    if (!/[A-Z]/.test(password)) { setError("Password must contain at least 1 uppercase letter"); return; }
-    if (!/[a-z]/.test(password)) { setError("Password must contain at least 1 lowercase letter"); return; }
-    if (!/[0-9]/.test(password)) { setError("Password must contain at least 1 number"); return; }
+    if (!/[A-Z]/.test(password)) { setError("Password must contain an uppercase letter"); return; }
+    if (!/[a-z]/.test(password)) { setError("Password must contain a lowercase letter"); return; }
+    if (!/[0-9]/.test(password)) { setError("Password must contain a number"); return; }
 
     setLoading(true);
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-
     try {
-      const { error: authError } = await signUp(cleanEmail, password, cleanName);
-      clearTimeout(timeout);
+      const { error: authError } = await signUp(email.trim(), password, fullName.trim());
 
       if (authError) {
-        setError("Something went wrong. Please try again.");
+        const msg = authError.message;
+        if (msg.includes("already registered")) {
+          setError("An account with this email already exists. Please sign in instead.");
+        } else if (msg.includes("rate limit")) {
+          setError("Too many attempts. Please wait a moment and try again.");
+        } else {
+          setError(msg.length > 80 ? "Something went wrong. Please try again." : msg);
+        }
         setLoading(false);
         return;
       }
 
       setSuccess(true);
-    } catch (err) {
-      clearTimeout(timeout);
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        setError("Request timed out. Please try again.");
-        setLoading(false);
-        return;
-      }
+    } catch {
       setLoading(false);
       setError("Something went wrong. Please try again.");
     }
@@ -98,7 +78,7 @@ export default function SignupPage() {
   if (authLoading || user) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center" role="status" aria-busy="true">
-        <div className="text-muted-foreground text-sm">Loading...</div>
+        <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -106,13 +86,9 @@ export default function SignupPage() {
   if (success) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-4">
-        <div
-          className={`w-full max-w-md text-center transition-all duration-400 ease-out ${
-            mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-5"
-          }`}
-        >
+        <div className={`w-full max-w-md text-center transition-all duration-400 ease-out ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-5"}`}>
           <div className="bg-card rounded-xl border border-border p-8">
-            <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center mb-4">
+            <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center mb-4 mx-auto">
               <CheckCircle2 className="w-7 h-7 text-primary" />
             </div>
             <h2 className="text-lg font-semibold text-foreground mb-2">Check your email</h2>
@@ -130,20 +106,15 @@ export default function SignupPage() {
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <div
-        className={`w-full max-w-md transition-all duration-400 ease-out ${
-          mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-5"
-        }`}
-      >
+      <div className={`w-full max-w-md transition-all duration-400 ease-out ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-5"}`}>
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-primary text-primary-foreground text-xl font-bold mb-4">
             MT
           </div>
-          <h1 className="text-2xl font-bold text-foreground">Get Started</h1>
-          <p className="text-muted-foreground mt-1 text-sm">Create your MoneyTransfer account</p>
+          <h1 className="text-2xl font-bold text-foreground">Create Account</h1>
+          <p className="text-muted-foreground mt-1 text-sm">Start exchanging SAR to NGN</p>
         </div>
         <div className="bg-card rounded-xl border border-border p-8">
-          <h2 className="text-lg font-semibold text-foreground mb-6">Create account</h2>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="signup-name" className="block text-sm font-medium text-foreground/80 mb-1.5">Full Name</label>
@@ -152,8 +123,6 @@ export default function SignupPage() {
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Your full name" required autoComplete="name"
                 disabled={loading}
-                aria-invalid={!!error}
-                aria-describedby={error ? "signup-error" : undefined}
               />
             </div>
             <div>
@@ -163,8 +132,6 @@ export default function SignupPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com" required autoComplete="email"
                 disabled={loading}
-                aria-invalid={!!error}
-                aria-describedby={error ? "signup-error" : undefined}
               />
             </div>
             <div>
@@ -174,10 +141,8 @@ export default function SignupPage() {
                   id="signup-password"
                   type={showPassword ? "text" : "password"}
                   value={password} onChange={(e) => setPassword(e.target.value)}
-                  placeholder="At least 8 characters" required minLength={8} autoComplete="new-password"
+                  placeholder="Create a password" required autoComplete="new-password"
                   className="pr-10" disabled={loading}
-                  aria-invalid={!!error}
-                  aria-describedby={error ? "signup-error" : undefined}
                 />
                 <button
                   type="button"
@@ -189,25 +154,22 @@ export default function SignupPage() {
                 </button>
               </div>
               {password && (
-                <div className="mt-2">
-                  <div className="flex items-center gap-2">
-                    <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
-                      <div
-                        className={`h-full ${strength.color} transition-all duration-300`}
-                        style={{ width: `${(strength.score / 6) * 100}%` }}
-                      />
+                <div className="mt-2 space-y-1">
+                  {passwordChecks.map((check) => (
+                    <div key={check.label} className="flex items-center gap-1.5 text-xs">
+                      <Check className={`w-3 h-3 ${check.met ? "text-primary" : "text-muted-foreground/40"}`} />
+                      <span className={check.met ? "text-foreground" : "text-muted-foreground"}>{check.label}</span>
                     </div>
-                    <span className="text-xs text-muted-foreground">{strength.label}</span>
-                  </div>
+                  ))}
                 </div>
               )}
             </div>
             {error && (
-              <div id="signup-error" className="p-3 rounded-lg bg-destructive/10 border border-destructive/20" role="alert">
+              <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20" role="alert">
                 <p className="text-sm text-destructive">{error}</p>
               </div>
             )}
-            <Button type="submit" className="w-full h-11 text-base" disabled={loading} aria-label="Create your account">
+            <Button type="submit" className="w-full h-11 text-base" disabled={loading}>
               {loading ? "Creating account..." : "Create account"}
             </Button>
           </form>
