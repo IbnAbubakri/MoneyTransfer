@@ -50,6 +50,23 @@ export default function AdminTransactionDetailPage() {
     return () => { cancelled = true; };
   }, [params.id]);
 
+  useEffect(() => {
+    if (!params.id) return;
+    const channel = supabase
+      .channel("admin-txn-detail-" + params.id)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "transactions", filter: `id=eq.${params.id}` },
+        async () => {
+          const data = await getTransactionWithHistory(params.id as string);
+          if (data) setTxn(data);
+        }
+      )
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.id]);
+
   const handleStatusUpdate = async (
     newStatus: string,
     additional?: Record<string, unknown>,

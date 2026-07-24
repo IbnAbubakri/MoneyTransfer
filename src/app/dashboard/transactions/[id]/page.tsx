@@ -84,6 +84,22 @@ export default function TransactionDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id]);
 
+  useEffect(() => {
+    if (!params.id) return;
+    const channel = supabase
+      .channel("txn-detail-" + params.id)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "transactions", filter: `id=eq.${params.id}` },
+        (payload) => {
+          setTxn((prev) => (prev ? { ...prev, ...(payload.new as Partial<Transaction>) } : prev));
+        }
+      )
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.id]);
+
   const handleReceiptUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !txn || !profile) return;
