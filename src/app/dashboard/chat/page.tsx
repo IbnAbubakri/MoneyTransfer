@@ -174,7 +174,7 @@ export default function ChatPage() {
       </div>
 
       <div className="flex-1 bg-card rounded-xl border border-border flex flex-col overflow-hidden">
-        <div className="flex-1 overflow-y-auto p-4 space-y-4" role="log" aria-label="Chat messages">
+        <div className="flex-1 overflow-y-auto p-4 space-y-4" role="log" aria-label="Chat messages" aria-live="polite">
           {messages.map((msg) => (
             <div
               key={msg.id}
@@ -198,6 +198,7 @@ export default function ChatPage() {
                     <img
                       src={msg.imageUrl}
                       alt="Payment receipt"
+                      loading="lazy"
                       className="rounded-lg max-w-[200px] border border-white/20"
                     />
                   </div>

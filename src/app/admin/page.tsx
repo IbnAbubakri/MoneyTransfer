@@ -33,8 +33,9 @@ export default function AdminOverviewPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
+      <div className="flex items-center justify-center py-20" role="status" aria-busy="true">
         <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+        <span className="sr-only">Loading dashboard...</span>
       </div>
     );
   }
@@ -49,8 +50,8 @@ export default function AdminOverviewPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-card rounded-xl border border-border p-5">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-accent flex items-center justify-center">
-              <AlertCircle className="w-5 h-5 text-accent-foreground" />
+            <div className="w-10 h-10 rounded-lg bg-warning/10 flex items-center justify-center">
+              <AlertCircle className="w-5 h-5 text-warning" />
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Pending Payment</p>
@@ -60,8 +61,8 @@ export default function AdminOverviewPage() {
         </div>
         <div className="bg-card rounded-xl border border-border p-5">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-accent flex items-center justify-center">
-              <Clock className="w-5 h-5 text-accent-foreground" />
+            <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Clock className="w-5 h-5 text-primary" />
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Under Review</p>
@@ -71,8 +72,8 @@ export default function AdminOverviewPage() {
         </div>
         <div className="bg-card rounded-xl border border-border p-5">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-              <CheckCircle2 className="w-5 h-5 text-primary" />
+            <div className="w-10 h-10 rounded-lg bg-success/10 flex items-center justify-center">
+              <CheckCircle2 className="w-5 h-5 text-success" />
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Completed Today</p>
@@ -82,8 +83,8 @@ export default function AdminOverviewPage() {
         </div>
         <div className="bg-card rounded-xl border border-border p-5">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-              <Users className="w-5 h-5 text-primary" />
+            <div className="w-10 h-10 rounded-lg bg-accent flex items-center justify-center">
+              <Users className="w-5 h-5 text-accent-foreground" />
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Total Customers</p>

@@ -102,17 +102,12 @@ export function AdminSidebar({ open, onClose }: SidebarProps) {
             </div>
           </div>
           <div className="flex gap-2">
-            <Link
-              href="/dashboard"
-              className="flex-1 text-center px-3 py-2 text-xs font-medium text-muted-foreground bg-accent rounded-lg hover:bg-accent/80 transition-colors"
-            >
-              Customer View
-            </Link>
             <button
               onClick={signOut}
-              className="flex items-center gap-1 px-3 py-2 text-xs font-medium text-muted-foreground bg-accent rounded-lg hover:bg-accent/80 transition-colors"
+              className="flex-1 flex items-center justify-center gap-1 px-3 py-2 text-xs font-medium text-muted-foreground bg-accent rounded-lg hover:bg-accent/80 transition-colors"
             >
               <LogOut className="w-3 h-3" />
+              Sign Out
             </button>
           </div>
         </div>

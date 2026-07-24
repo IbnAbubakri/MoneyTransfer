@@ -16,6 +16,8 @@
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
+  --color-warning: hsl(var(--warning));
+  --color-success: hsl(var(--success));
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
   --color-popover: hsl(var(--popover));
@@ -40,6 +42,8 @@
   --accent-foreground: 240 5.9% 10%;
   --destructive: 0 84.2% 60.2%;
   --destructive-foreground: 0 0% 98%;
+  --warning: 38 92% 50%;
+  --success: 142 76% 28%;
   --border: 240 5.9% 90%;
   --input: 240 5.9% 90%;
   --ring: 142 76% 36%;

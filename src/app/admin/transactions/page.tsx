@@ -84,8 +84,9 @@ export default function AdminTransactionsPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-20">
+        <div className="flex items-center justify-center py-20" role="status" aria-busy="true">
           <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <span className="sr-only">Loading transactions...</span>
         </div>
       ) : transactions.length === 0 ? (
         <div className="bg-card rounded-xl border border-border p-12 text-center">

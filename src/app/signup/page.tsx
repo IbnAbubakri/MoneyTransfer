@@ -20,9 +20,9 @@ const getPasswordStrength = (password: string): { score: number; label: string; 
   if (/[^A-Za-z0-9]/.test(password)) score++;
 
   if (score <= 2) return { score, label: "Weak", color: "bg-destructive" };
-  if (score <= 3) return { score, label: "Fair", color: "bg-yellow-500" };
+  if (score <= 3) return { score, label: "Fair", color: "bg-warning" };
   if (score <= 4) return { score, label: "Good", color: "bg-primary" };
-  return { score, label: "Strong", color: "bg-emerald-500" };
+  return { score, label: "Strong", color: "bg-success" };
 };
 
 export default function SignupPage() {
@@ -97,7 +97,7 @@ export default function SignupPage() {
 
   if (authLoading || user) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center" role="status" aria-busy="true">
         <div className="text-muted-foreground text-sm">Loading...</div>
       </div>
     );

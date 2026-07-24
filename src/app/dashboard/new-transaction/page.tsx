@@ -43,8 +43,9 @@ export default function NewTransactionPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
+      <div className="flex items-center justify-center py-20" role="status" aria-busy="true">
         <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+        <span className="sr-only">Loading exchange rate...</span>
       </div>
     );
   }

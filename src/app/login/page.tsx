@@ -141,7 +141,7 @@ export default function LoginPage() {
 
   if (authLoading || (user && !profile)) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center" role="status" aria-busy="true">
         <div className="text-muted-foreground text-sm">Loading...</div>
       </div>
     );
@@ -213,7 +213,7 @@ export default function LoginPage() {
             <Link href="/signup" className="text-primary font-medium hover:underline">Create one</Link>
           </p>
         </div>
-        <p className="text-center text-xs text-muted-foreground/70 mt-6">© 2026 MoneyTransfer. All rights reserved.</p>
+        <p className="text-center text-xs text-muted-foreground mt-6">© 2026 MoneyTransfer. All rights reserved.</p>
       </div>
     </div>
   );

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
+import Link from "next/link";
 import { ArrowRight, Shield, Zap, Clock, ArrowLeftRight, CheckCircle2 } from "lucide-react";
 
 export default function LandingPage() {
@@ -22,7 +23,7 @@ export default function LandingPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center" role="status" aria-busy="true">
         <div className="text-muted-foreground text-sm">Loading...</div>
       </div>
     );
@@ -44,18 +45,18 @@ export default function LandingPage() {
             <span className="font-semibold text-lg text-foreground">MoneyTransfer</span>
           </div>
           <div className="flex items-center gap-4">
-            <button
-              onClick={() => router.push("/login")}
+            <Link
+              href="/login"
               className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
               Sign in
-            </button>
-            <button
-              onClick={() => router.push("/signup")}
+            </Link>
+            <Link
+              href="/signup"
               className="text-sm font-medium bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors"
             >
               Get Started
-            </button>
+            </Link>
           </div>
         </div>
       </header>
@@ -77,19 +78,19 @@ export default function LandingPage() {
               Get real-time rates and complete your exchange in minutes.
             </p>
             <div className="mt-10 flex flex-col sm:flex-row gap-4 justify-center">
-              <button
-                onClick={() => router.push("/signup")}
+              <Link
+                href="/signup"
                 className="inline-flex items-center justify-center gap-2 bg-primary text-primary-foreground px-8 py-3.5 rounded-lg font-medium text-base hover:bg-primary/90 transition-colors"
               >
                 Get Started
                 <ArrowRight className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => router.push("/login")}
+              </Link>
+              <Link
+                href="/login"
                 className="inline-flex items-center justify-center gap-2 border border-border bg-background px-8 py-3.5 rounded-lg font-medium text-base hover:bg-accent transition-colors"
               >
                 Sign in to Dashboard
-              </button>
+              </Link>
             </div>
           </div>
 
@@ -158,7 +159,7 @@ export default function LandingPage() {
       {/* Footer */}
       <footer className="border-t border-border mt-auto">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <p className="text-center text-xs text-muted-foreground/70">
+          <p className="text-center text-xs text-muted-foreground">
             &copy; 2026 MoneyTransfer. All rights reserved.
           </p>
         </div>
