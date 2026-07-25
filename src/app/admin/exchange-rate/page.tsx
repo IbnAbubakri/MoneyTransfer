@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import {
   getActiveExchangeRate,
-  updateExchangeRate,
   getAllExchangeRates,
 } from "@/lib/database";
 import { ExchangeRate } from "@/lib/types";
@@ -41,7 +40,12 @@ export default function AdminExchangeRatePage() {
 
     setSaving(true);
     setError("");
-    const ok = await updateExchangeRate(rate, profile.id);
+    const res = await fetch("/api/admin/exchange-rate", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rate }),
+    });
+    const ok = res.ok;
 
     if (ok) {
       setSuccess(true);

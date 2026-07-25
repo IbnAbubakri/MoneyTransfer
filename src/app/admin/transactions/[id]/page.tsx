@@ -6,7 +6,6 @@ import { useAuth } from "@/lib/auth-context";
 import { createSupabaseBrowser } from "@/lib/supabase";
 import {
   getTransactionWithHistory,
-  updateTransactionStatus,
   createNotification,
   createAuditLog,
 } from "@/lib/database";
@@ -16,7 +15,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   XCircle,
-  Building2,
   FileImage,
   Send,
   History,
@@ -76,12 +74,15 @@ export default function AdminTransactionDetailPage() {
     setActionLoading(true);
 
     const oldStatus = txn.status;
-    await updateTransactionStatus(
-      txn.id,
-      newStatus as never,
-      profile.id,
-      additional
-    );
+    const res = await fetch("/api/admin/transaction", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ transactionId: txn.id, status: newStatus, additionalData: additional }),
+    });
+    if (!res.ok) {
+      setActionLoading(false);
+      return;
+    }
 
     await supabase.from("transaction_history").insert({
       transaction_id: txn.id,

@@ -44,44 +44,46 @@ async function checkRateLimit(
     .gt("window_start", windowStart)
     .single();
 
-  if (!existing) {
-    // Insert new window — upsert to handle race condition
-    const { error } = await supabaseAdmin
+  if (existing) {
+    if (existing.count >= maxRequests) {
+      const retryAfterMs = existing.window_start + windowMs - now;
+      return { allowed: false, retryAfterMs: Math.max(retryAfterMs, 0) };
+    }
+  }
+
+  // Atomic increment — upsert handles first-insert; lt() guard prevents over-limit
+  const { error: insertError } = await supabaseAdmin
+    .from("rate_limits")
+    .upsert({ key, count: 1, window_start: now }, { onConflict: "key" });
+
+  if (insertError) {
+    // Conflict = another request inserted first. Try atomic increment.
+    const { data: current } = await supabaseAdmin
       .from("rate_limits")
-      .upsert({ key, count: 1, window_start: now }, { onConflict: "key" });
-    if (error) {
-      // Conflict means another request inserted first — re-read
-      const { data: retry } = await supabaseAdmin
-        .from("rate_limits")
-        .select("count, window_start")
-        .eq("key", key)
-        .gt("window_start", windowStart)
-        .single();
-      if (retry && retry.count >= maxRequests) {
-        return { allowed: false, retryAfterMs: retry.window_start + windowMs - now };
-      }
+      .select("count, window_start")
+      .eq("key", key)
+      .gt("window_start", windowStart)
+      .single();
+
+    if (!current || current.count >= maxRequests) {
+      const retryMs = current ? current.window_start + windowMs - now : 1000;
+      return { allowed: false, retryAfterMs: Math.max(retryMs, 0) };
+    }
+
+    const { error: incrError } = await supabaseAdmin
+      .from("rate_limits")
+      .update({ count: current.count + 1 })
+      .eq("key", key)
+      .eq("window_start", current.window_start)
+      .lt("count", maxRequests);
+
+    if (incrError) {
+      return { allowed: false, retryAfterMs: 1000 };
     }
     return { allowed: true, retryAfterMs: 0 };
   }
 
-  if (existing.count >= maxRequests) {
-    const retryAfterMs = existing.window_start + windowMs - now;
-    return { allowed: false, retryAfterMs: Math.max(retryAfterMs, 0) };
-  }
-
-  // Atomic increment — use Supabase RPC or update with count check
-  const { error: updateError } = await supabaseAdmin
-    .from("rate_limits")
-    .update({ count: existing.count + 1 })
-    .eq("key", key)
-    .eq("window_start", existing.window_start)
-    .lt("count", maxRequests);
-
-  if (updateError) {
-    // Likely race condition — another request won the increment
-    return { allowed: false, retryAfterMs: 1000 };
-  }
-
+  // Upsert succeeded (new row inserted with count: 1)
   return { allowed: true, retryAfterMs: 0 };
 }
 
@@ -118,25 +120,25 @@ export async function recordFailedLoginAttempt(email: string, _ip: string): Prom
   const now = Date.now();
   const windowMs = 30 * 60_000;
 
-  const { data: existing } = await supabaseAdmin
+  const { error: insertError } = await supabaseAdmin
     .from("rate_limits")
-    .select("count, window_start")
-    .eq("key", lockoutKey)
-    .gt("window_start", now - windowMs)
-    .single();
+    .upsert({ key: lockoutKey, count: 1, window_start: now }, { onConflict: "key" });
 
-  if (!existing) {
-    await supabaseAdmin.from("rate_limits").insert({
-      key: lockoutKey,
-      count: 1,
-      window_start: now,
-    });
-  } else {
-    await supabaseAdmin
+  if (insertError) {
+    const { data: existing } = await supabaseAdmin
       .from("rate_limits")
-      .update({ count: existing.count + 1 })
+      .select("count, window_start")
       .eq("key", lockoutKey)
-      .eq("window_start", existing.window_start);
+      .gt("window_start", now - windowMs)
+      .single();
+
+    if (existing) {
+      await supabaseAdmin
+        .from("rate_limits")
+        .update({ count: existing.count + 1 })
+        .eq("key", lockoutKey)
+        .eq("window_start", existing.window_start);
+    }
   }
 }
 
@@ -166,36 +168,30 @@ export async function recordFailedLoginByIp(email: string, ip: string): Promise<
   const key = `failed_login:${encodeEmailForLockout(email)}:${ip}`;
   const now = Date.now();
 
-  const { data: existing } = await supabaseAdmin
+  const { error: insertError } = await supabaseAdmin
     .from("rate_limits")
-    .select("count, window_start")
-    .eq("key", key)
-    .gt("window_start", now - 3_600_000)
-    .single();
+    .upsert({ key, count: 1, window_start: now }, { onConflict: "key" });
 
-  if (!existing) {
-    await supabaseAdmin.from("rate_limits").insert({
-      key, count: 1, window_start: now,
-    });
-  } else {
-    await supabaseAdmin
+  if (insertError) {
+    const { data: existing } = await supabaseAdmin
       .from("rate_limits")
-      .update({ count: existing.count + 1 })
+      .select("count, window_start")
       .eq("key", key)
-      .eq("window_start", existing.window_start);
+      .gt("window_start", now - 3_600_000)
+      .single();
+
+    if (existing) {
+      await supabaseAdmin
+        .from("rate_limits")
+        .update({ count: existing.count + 1 })
+        .eq("key", key)
+        .eq("window_start", existing.window_start);
+    }
   }
 }
 
 // ── Security headers (middleware-level, minimal set) ───────────────────
 function addSecurityHeaders(response: NextResponse): NextResponse {
-  response.headers.set("X-Frame-Options", "DENY");
-  response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-  response.headers.set(
-    "Strict-Transport-Security",
-    "max-age=63072000; includeSubDomains; preload"
-  );
   return response;
 }
 
@@ -309,6 +305,43 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  // C3-C5: Rate limit public API routes
+  if (pathname === "/api/auth/check-role") {
+    const { allowed, retryAfterMs } = await checkRateLimit(`check-role:${clientKey}`, 10, 900_000);
+    if (!allowed) {
+      return addSecurityHeaders(
+        NextResponse.json(
+          { error: "Too many requests." },
+          { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } }
+        )
+      );
+    }
+  }
+
+  if (pathname === "/api/auth/check-lockout") {
+    const { allowed, retryAfterMs } = await checkRateLimit(`check-lockout:${clientKey}`, 20, 900_000);
+    if (!allowed) {
+      return addSecurityHeaders(
+        NextResponse.json(
+          { error: "Too many requests." },
+          { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } }
+        )
+      );
+    }
+  }
+
+  if (pathname === "/api/audit/login") {
+    const { allowed, retryAfterMs } = await checkRateLimit(`audit-login:${clientKey}`, 20, 900_000);
+    if (!allowed) {
+      return addSecurityHeaders(
+        NextResponse.json(
+          { error: "Too many requests." },
+          { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } }
+        )
+      );
+    }
+  }
+
   // ── Auth-gated routes ──────────────────────────────────────────
   const isDashboardRoute = pathname.startsWith("/dashboard");
   const isAdminRoute = pathname.startsWith("/admin");
@@ -349,28 +382,6 @@ export async function middleware(request: NextRequest) {
         }
         return NextResponse.redirect(new URL("/admin", request.url));
       }
-    }
-  }
-
-  if (pathname.startsWith("/api/admin")) {
-    const supabase = await refreshSession(request, response);
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser();
-
-    if (error || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-    if (profile?.role !== "admin") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
   }
 

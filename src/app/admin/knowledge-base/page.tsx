@@ -2,12 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
-import {
-  getAllKnowledgeBase,
-  createKnowledgeEntry,
-  updateKnowledgeEntry,
-  deleteKnowledgeEntry,
-} from "@/lib/database";
+import { getAllKnowledgeBase } from "@/lib/database";
 import { AiKnowledgeBase, KnowledgeCategory } from "@/lib/types";
 import { BrainCircuit, Plus, Trash2, Edit3, Save, X, ChevronDown } from "lucide-react";
 
@@ -50,18 +45,17 @@ export default function AdminKnowledgeBasePage() {
     setSaving(true);
 
     if (editingId) {
-      await updateKnowledgeEntry(editingId, {
-        category: formCategory,
-        question: formQuestion,
-        answer: formAnswer,
+      await fetch("/api/admin/knowledge", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: editingId, category: formCategory, question: formQuestion, answer: formAnswer }),
       });
     } else {
-      await createKnowledgeEntry(
-        formCategory,
-        formQuestion,
-        formAnswer,
-        profile.id
-      );
+      await fetch("/api/admin/knowledge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category: formCategory, question: formQuestion, answer: formAnswer }),
+      });
     }
 
     resetForm();
@@ -72,7 +66,11 @@ export default function AdminKnowledgeBasePage() {
 
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this knowledge base entry?")) return;
-    await deleteKnowledgeEntry(id);
+    await fetch("/api/admin/knowledge", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
     const data = await getAllKnowledgeBase();
     setEntries(data);
   };
@@ -94,7 +92,11 @@ export default function AdminKnowledgeBasePage() {
   };
 
   const handleToggleActive = async (id: string, isActive: boolean) => {
-    await updateKnowledgeEntry(id, { is_active: !isActive });
+    await fetch("/api/admin/knowledge", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, is_active: !isActive }),
+    });
     const data = await getAllKnowledgeBase();
     setEntries(data);
   };

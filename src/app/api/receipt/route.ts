@@ -51,10 +51,13 @@ export async function GET(request: NextRequest) {
   }
 
   const auth = await resolveUser(request)
+  if (!auth) {
+    return NextResponse.json({ error: "Authentication required" }, { status: 401 })
+  }
 
   const supabase = createClient(supabaseUrl, serviceRoleKey)
 
-  if (auth && !auth.isAdmin) {
+  if (!auth.isAdmin) {
     const pathParts = filePath.split("/")
     const isUserIdPrefix = pathParts.length >= 2 && pathParts[0] === auth.userId
 
@@ -62,10 +65,21 @@ export async function GET(request: NextRequest) {
       const { data: txn } = await supabase
         .from("transactions")
         .select("customer_id")
-        .or(`payment_receipt_url.ilike.%${filePath}%,transfer_receipt_url.ilike.%${filePath}%`)
+        .eq("payment_receipt_url", filePath)
         .maybeSingle()
 
-      if (txn && txn.customer_id !== auth.userId) {
+      const txn2 = txn ? null : await supabase
+        .from("transactions")
+        .select("customer_id")
+        .eq("transfer_receipt_url", filePath)
+        .maybeSingle()
+        .then(r => r.data)
+
+      const match = txn || txn2
+      if (!match) {
+        return NextResponse.json({ error: "File not found" }, { status: 404 })
+      }
+      if (match.customer_id !== auth.userId) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 })
       }
     }

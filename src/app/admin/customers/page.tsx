@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getAllCustomers, updateCustomerStatus } from "@/lib/database";
+import { getAllCustomers } from "@/lib/database";
 import { Profile } from "@/lib/types";
 import { Users, UserCheck, UserX, Search } from "lucide-react";
 
@@ -28,7 +28,11 @@ export default function AdminCustomersPage() {
     const action = currentStatus ? "deactivate" : "activate";
     if (!window.confirm(`${action.charAt(0).toUpperCase() + action.slice(1)} ${name}?${currentStatus ? " This will block all their transactions." : ""}`)) return;
     setTogglingId(customerId);
-    await updateCustomerStatus(customerId, !currentStatus);
+    await fetch("/api/admin/customer", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customerId, isActive: !currentStatus }),
+    });
     setCustomers((prev) =>
       prev.map((c) =>
         c.id === customerId ? { ...c, is_active: !currentStatus } : c

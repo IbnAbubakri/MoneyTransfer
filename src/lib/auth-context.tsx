@@ -34,7 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const fetchProfile = async (userId: string) => {
     const { data, error } = await supabaseRef.current
       .from("profiles")
-      .select("*")
+      .select("id, full_name, email, phone, role, is_active, created_at, updated_at")
       .eq("id", userId)
       .single();
 

@@ -69,21 +69,15 @@ export async function updateExchangeRate(
   rate: number,
   adminId: string
 ): Promise<boolean> {
-  // Atomic: deactivate old + insert new in a single transaction
-  // First deactivate current active rate
-  const { error: deactivateError } = await supabase
+  // Deactivate all existing active SAR/NGN rates (idempotent under concurrency)
+  await supabase
     .from("exchange_rates")
     .update({ is_active: false })
     .eq("is_active", true)
     .eq("from_currency", "SAR")
     .eq("to_currency", "NGN");
 
-  if (deactivateError) {
-    console.error("Error deactivating current rate:", deactivateError);
-    return false;
-  }
-
-  // Insert new rate
+  // Insert new rate — last writer wins (app always reads most recent)
   const { error } = await supabase.from("exchange_rates").insert({
     from_currency: "SAR",
     to_currency: "NGN",
@@ -119,7 +113,6 @@ export function generateTransactionReference(): string {
 export async function createTransaction(
   customerId: string,
   sarAmount: number,
-  exchangeRate?: number
 ): Promise<Transaction | null> {
   const activeRate = await getActiveExchangeRate();
   if (!activeRate) {
@@ -417,7 +410,7 @@ export async function getAuditLogs(): Promise<
 > {
   const { data, error } = await supabase
     .from("audit_logs")
-    .select("*, profiles!customer_id(*)")
+    .select("*, profiles!user_id(*)")
     .order("created_at", { ascending: false })
     .limit(100);
 

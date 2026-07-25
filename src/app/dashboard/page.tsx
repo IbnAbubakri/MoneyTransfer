@@ -23,6 +23,8 @@ export default function DashboardPage() {
       setTransactions(txns);
       setRate(r);
       setLoading(false);
+    }).catch(() => {
+      setLoading(false);
     });
   }, [profile]);
 

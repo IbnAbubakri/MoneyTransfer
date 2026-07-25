@@ -114,7 +114,10 @@ async function executeTool(
         .limit(1)
         .single();
 
-      const rate = rateData?.rate || 430;
+      const rate = rateData?.rate;
+      if (!rate) {
+        return { error: "Exchange rate currently unavailable. Please try again later." };
+      }
       const ngnAmount = sarAmount * rate;
       const reference = generateSecureReference();
 
@@ -315,13 +318,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `Too many messages. Maximum is ${MAX_MESSAGES}.` }, { status: 400 });
     }
 
-    // C3: Check last user message for injection attempts
-    const lastUserMsg = messages.filter((m: ChatMessage) => m.role === "user").pop();
-    if (lastUserMsg && containsInjectionAttempt(lastUserMsg.content)) {
+    // C3: Check all user messages for injection attempts
+    const userMessages = messages.filter((m: ChatMessage) => m.role === "user");
+    const hasInjection = userMessages.some((m: ChatMessage) => containsInjectionAttempt(m.content));
+    if (hasInjection) {
       return NextResponse.json({
         reply: "I'm here to help you with SAR to NGN exchanges. How can I assist you today?"
       });
     }
+
+    const lastUserMsg = userMessages[userMessages.length - 1];
 
     // M3: Truncate oversized messages
     const sanitizedMessages = messages.map((m: ChatMessage) => ({
@@ -353,7 +359,9 @@ export async function POST(request: NextRequest) {
       .eq("id", userId)
       .single();
 
-    const customerName = profile?.full_name || "Customer";
+    const customerName = (profile?.full_name || "Customer")
+      .replace(/[^\p{L}\p{N}\s.\-']/gu, "")
+      .slice(0, 50);
 
     // Cached KB entries (5-min TTL)
     let kbEntries = cacheGet<Array<{ category: string; question: string; answer: string }>>("kb_entries", KB_TTL);
@@ -527,7 +535,7 @@ ${kbText || "No knowledge base entries available."}
       throw new Error("Max retries exceeded");
     }
 
-    let conversationContents: { role: string; parts: Record<string, unknown>[] }[] = geminiMessages.map((m: { role: string; parts: { text: string }[] }) => ({
+    const conversationContents: { role: string; parts: Record<string, unknown>[] }[] = geminiMessages.map((m: { role: string; parts: { text: string }[] }) => ({
       role: m.role,
       parts: m.parts,
     }));

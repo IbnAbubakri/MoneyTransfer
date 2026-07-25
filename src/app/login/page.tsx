@@ -60,7 +60,9 @@ export default function LoginPage() {
         return;
       }
     } catch {
-      // Network error on role check — proceed anyway
+      setError("Unable to verify account. Please try again.");
+      setLoading(false);
+      return;
     }
 
     try {
@@ -76,7 +78,9 @@ export default function LoginPage() {
         return;
       }
     } catch {
-      // Network error on lockout check — proceed anyway
+      setError("Unable to verify account. Please try again.");
+      setLoading(false);
+      return;
     }
 
     const controller = new AbortController();
