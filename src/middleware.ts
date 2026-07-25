@@ -394,6 +394,7 @@ export const config = {
     "/dashboard/:path*",
     "/admin/:path*",
     "/api/chat",
+    "/api/receipt",
     "/api/auth/:path*",
     "/api/admin/:path*",
     "/api/audit/:path*",

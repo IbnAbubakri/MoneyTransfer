@@ -128,7 +128,7 @@ export default function AdminTransactionDetailPage() {
     if (transferReceipt) {
       setUploadingReceipt(true);
       const ext = transferReceipt.name.split(".").pop();
-      const fileName = `admin/${txn!.id}/receipt-${Date.now()}.${ext}`;
+      const fileName = `${profile!.id}/${txn!.id}/receipt-${Date.now()}.${ext}`;
       const { error } = await supabase.storage
         .from("payment-receipts")
         .upload(fileName, transferReceipt);
@@ -138,7 +138,7 @@ export default function AdminTransactionDetailPage() {
         setUploadingReceipt(false);
         return;
       }
-      receiptUrl = `/api/receipt?path=${encodeURIComponent(fileName)}`;
+      receiptUrl = fileName;
       setUploadingReceipt(false);
     }
 

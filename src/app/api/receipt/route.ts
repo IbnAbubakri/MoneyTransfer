@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
+import { createServerClient } from "@supabase/ssr"
 import { createClient } from "@supabase/supabase-js"
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 
 const ALLOWED_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "pdf"])
 
@@ -14,26 +14,28 @@ function validateFilePath(path: string): boolean {
 }
 
 async function resolveUser(request: NextRequest): Promise<{ userId: string; isAdmin: boolean } | null> {
-  const anonClient = createClient(supabaseUrl, anonKey)
-  const authHeader = request.headers.get("authorization")
+  // Cookie-based auth — matches how the middleware handles sessions
+  let response = NextResponse.next({ request: { headers: request.headers } })
+  const supabase = createServerClient(supabaseUrl, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll()
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) =>
+          request.cookies.set(name, value)
+        )
+        cookiesToSet.forEach(({ name, value, options }) =>
+          response.cookies.set(name, value, options)
+        )
+      },
+    },
+  })
 
-  let token: string | null = null
-  if (authHeader?.startsWith("Bearer ")) {
-    token = authHeader.slice(7)
-  }
-  if (!token) {
-    token = new URL(request.url).searchParams.get("token")
-  }
-  if (!token) {
-    token = request.headers.get("x-receipt-token")
-  }
-
-  if (!token) return null
-
-  const { data: { user } } = await anonClient.auth.getUser(token)
+  const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
 
-  const { data: profile } = await anonClient
+  const { data: profile } = await supabase
     .from("profiles")
     .select("role")
     .eq("id", user.id)
@@ -57,11 +59,13 @@ export async function GET(request: NextRequest) {
 
   const supabase = createClient(supabaseUrl, serviceRoleKey)
 
+  // Ownership check for non-admin users
   if (!auth.isAdmin) {
     const pathParts = filePath.split("/")
     const isUserIdPrefix = pathParts.length >= 2 && pathParts[0] === auth.userId
 
     if (!isUserIdPrefix) {
+      // Check if this receipt belongs to the user via transaction lookup
       const { data: txn } = await supabase
         .from("transactions")
         .select("customer_id")
