@@ -257,12 +257,31 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  // Receipt API: 60 requests per 5 minutes per IP
+  if (pathname === "/api/receipt") {
+    const { allowed, retryAfterMs } = await checkRateLimit(`receipt:${ip}`, 60, 300_000);
+    if (!allowed) {
+      return addSecurityHeaders(
+        NextResponse.json(
+          { error: "Too many requests. Please slow down." },
+          {
+            status: 429,
+            headers: {
+              "Retry-After": String(Math.ceil(retryAfterMs / 1000)),
+            },
+          }
+        )
+      );
+    }
+  }
+
   // ── Auth-gated routes ──────────────────────────────────────────
   const isDashboardRoute = pathname.startsWith("/dashboard");
+  const isAdminRoute = pathname.startsWith("/admin");
   const isApiRoute = pathname.startsWith("/api/");
-  const isPublicApiRoute = pathname === "/api/auth/check-role" || pathname === "/api/auth/check-lockout" || pathname === "/api/audit/login" || pathname === "/api/receipt";
+  const isPublicApiRoute = pathname === "/api/auth/check-role" || pathname === "/api/auth/check-lockout" || pathname === "/api/audit/login";
 
-  if (isDashboardRoute || (isApiRoute && !isPublicApiRoute)) {
+  if (isDashboardRoute || isAdminRoute || (isApiRoute && !isPublicApiRoute)) {
     const supabase = await refreshSession(request, response);
 
     const {
@@ -277,21 +296,28 @@ export async function middleware(request: NextRequest) {
           { status: 401 }
         );
       }
-      const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("redirect", pathname);
-      return NextResponse.redirect(loginUrl);
+      const redirectTarget = isAdminRoute ? "/admin" : "/login";
+      const url = new URL(redirectTarget, request.url);
+      if (!isAdminRoute) url.searchParams.set("redirect", pathname);
+      return NextResponse.redirect(url);
+    }
+
+    if (isAdminRoute) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+
+      if (profile?.role !== "admin") {
+        if (isApiRoute) {
+          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+        return NextResponse.redirect(new URL("/admin", request.url));
+      }
     }
   }
 
-  // Admin routes: refresh session but don't redirect (layout handles auth UI)
-  if (pathname.startsWith("/admin")) {
-    response = await (async () => {
-      const supabase = await refreshSession(request, response);
-      return response;
-    })();
-  }
-
-  // API admin routes: verify role server-side
   if (pathname.startsWith("/api/admin")) {
     const supabase = await refreshSession(request, response);
     const {

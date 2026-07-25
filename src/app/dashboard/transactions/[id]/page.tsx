@@ -70,11 +70,12 @@ export default function TransactionDetailPage() {
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      if (!params.id) return;
+      if (!params.id || !profile?.id) return;
       const { data } = await supabase
         .from("transactions")
         .select("*")
         .eq("id", params.id)
+        .eq("customer_id", profile.id)
         .single();
       if (!cancelled && data) setTxn(data);
       if (!cancelled) setLoading(false);
@@ -82,7 +83,7 @@ export default function TransactionDetailPage() {
     load();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.id]);
+  }, [params.id, profile?.id]);
 
   useEffect(() => {
     if (!params.id) return;
@@ -104,16 +105,18 @@ export default function TransactionDetailPage() {
     if (!params.id) return;
     if (!txn || ["completed", "cancelled", "rejected"].includes(txn.status)) return;
     const interval = setInterval(async () => {
+      if (!profile?.id) return;
       const { data } = await supabase
         .from("transactions")
         .select("*")
         .eq("id", params.id as string)
+        .eq("customer_id", profile.id)
         .single();
       if (data) setTxn(data);
     }, 10000);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.id, txn?.status]);
+  }, [params.id, txn?.status, profile?.id]);
 
   const handleReceiptUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -179,6 +182,7 @@ export default function TransactionDetailPage() {
   const handleBankDetails = async () => {
     if (!txn || !profile || !bankName || !accountNumber || !accountName) return;
     if (!isValidTransition(txn.status, "awaiting_bank_details")) return;
+    if (accountNumber.length !== 10 || !/^\d{10}$/.test(accountNumber)) return;
     setSubmittingBank(true);
 
     await supabase

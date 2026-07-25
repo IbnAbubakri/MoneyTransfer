@@ -10,17 +10,17 @@ export async function POST(request: NextRequest) {
   try {
     const { email } = await request.json();
     if (!email || typeof email !== "string") {
-      return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+      return NextResponse.json({ blocked: false });
     }
 
     const { data: profile } = await supabase
       .from("profiles")
       .select("role")
       .eq("email", email.toLowerCase().trim())
-      .single();
+      .maybeSingle();
 
     if (profile?.role === "admin") {
-      return NextResponse.json({ blocked: true, error: "Admin accounts must use the admin portal." });
+      return NextResponse.json({ blocked: true });
     }
 
     return NextResponse.json({ blocked: false });

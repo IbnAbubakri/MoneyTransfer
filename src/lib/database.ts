@@ -112,10 +112,17 @@ export function generateTransactionReference(): string {
 export async function createTransaction(
   customerId: string,
   sarAmount: number,
-  exchangeRate: number
+  exchangeRate?: number
 ): Promise<Transaction | null> {
+  const activeRate = await getActiveExchangeRate();
+  if (!activeRate) {
+    console.error("No active exchange rate available");
+    return null;
+  }
+
+  const rate = activeRate.rate;
   const reference = generateTransactionReference();
-  const ngnAmount = sarAmount * exchangeRate;
+  const ngnAmount = sarAmount * rate;
 
   const { data, error } = await supabase
     .from("transactions")
@@ -123,7 +130,7 @@ export async function createTransaction(
       reference,
       customer_id: customerId,
       sar_amount: sarAmount,
-      exchange_rate: exchangeRate,
+      exchange_rate: rate,
       ngn_amount: ngnAmount,
       status: "waiting_for_payment",
     })

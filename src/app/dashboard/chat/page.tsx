@@ -64,11 +64,10 @@ export default function ChatPage() {
   };
 
   const uploadReceipt = async (file: File): Promise<string | null> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    const token = session?.access_token || "";
-
+    const { data: { user } } = await supabase.auth.getUser();
+    const userId = user?.id || "unknown";
     const fileExt = file.name.split(".").pop();
-    const fileName = `receipt-${crypto.randomUUID()}.${fileExt}`;
+    const fileName = `chat/${userId}/receipt-${crypto.randomUUID()}.${fileExt}`;
     const { error } = await supabase.storage
       .from("payment-receipts")
       .upload(fileName, file);

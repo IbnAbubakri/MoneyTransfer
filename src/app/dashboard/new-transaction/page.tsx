@@ -32,7 +32,7 @@ export default function NewTransactionPage() {
     setSubmitting(true);
     setError("");
 
-    const txn = await createTransaction(profile.id, parseFloat(sarAmount), rate?.rate || 430);
+    const txn = await createTransaction(profile.id, parseFloat(sarAmount));
     if (txn) {
       router.push(`/dashboard/transactions/${txn.id}`);
     } else {
