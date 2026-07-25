@@ -219,23 +219,7 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // Signup: 5 requests per hour per IP
-  if (pathname === "/signup" || pathname === "/api/auth/signup") {
-    const { allowed, retryAfterMs } = await checkRateLimit(`signup:${ip}`, 5, 3_600_000);
-    if (!allowed) {
-      return addSecurityHeaders(
-        NextResponse.json(
-          { error: "Too many signup attempts. Please try again later." },
-          {
-            status: 429,
-            headers: {
-              "Retry-After": String(Math.ceil(retryAfterMs / 1000)),
-            },
-          }
-        )
-      );
-    }
-  }
+  // Signup: no rate limit (Supabase handles its own auth rate limiting)
 
   // Forgot-password / reset-password: 3 requests per 15 minutes per IP
   if (pathname === "/forgot-password" || pathname === "/api/auth/reset-password") {
