@@ -363,13 +363,14 @@ export async function middleware(request: NextRequest) {
           { status: 401 }
         );
       }
-      const redirectTarget = isAdminRoute ? "/admin" : "/login";
-      const url = new URL(redirectTarget, request.url);
-      if (!isAdminRoute) url.searchParams.set("redirect", pathname);
-      return NextResponse.redirect(url);
-    }
-
-    if (isAdminRoute) {
+      // Admin routes: let client-side layout show AdminLoginForm (no redirect to avoid loop)
+      if (!isAdminRoute) {
+        const url = new URL("/login", request.url);
+        url.searchParams.set("redirect", pathname);
+        return NextResponse.redirect(url);
+      }
+      // Fall through — layout.tsx will show the login form
+    } else if (isAdminRoute) {
       const { data: profile } = await supabase
         .from("profiles")
         .select("role")
