@@ -44,7 +44,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <Link
               href="/dashboard/chat"
               className="p-2 rounded-lg hover:bg-accent relative"
-              aria-label="AI Assistant"
+              aria-label="Chat with AI Assistant"
             >
               <Bell className="w-5 h-5 text-muted-foreground" />
             </Link>

@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
 
+// Security headers managed here (middleware only sets HSTS + frame/content-type)
+// CSP includes 'unsafe-inline' for scripts — required by Next.js hydration.
+// TODO: Migrate to nonce-based CSP when Next.js supports it natively.
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },

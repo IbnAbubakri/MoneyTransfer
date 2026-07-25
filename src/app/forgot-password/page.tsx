@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { createSupabaseBrowser } from "@/lib/supabase";
 import { CheckCircle2 } from "lucide-react";
 
-const sanitize = (val: string) => val.replace(/<[^>]*>/g, "").trim();
+const sanitize = (val: string) => val.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "").trim();
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");

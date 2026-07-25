@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { createSupabaseBrowser } from "@/lib/supabase";
 import { Eye, EyeOff, CheckCircle2 } from "lucide-react";
 
-const sanitize = (val: string) => val.replace(/<[^>]*>/g, "").trim();
+const sanitize = (val: string) => val.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "").trim();
 
 function getPasswordStrength(pw: string): { label: string; color: string } {
   let score = 0;

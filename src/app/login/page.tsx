@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth-context";
 import { Eye, EyeOff } from "lucide-react";
 
 const ALLOWED_REDIRECTS = ["/dashboard", "/admin"];
-const sanitize = (val: string) => val.replace(/<[^>]*>/g, '').trim();
+const sanitize = (val: string) => val.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').trim();
 const delay = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 export default function LoginPage() {

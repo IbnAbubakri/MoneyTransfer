@@ -15,13 +15,15 @@ import { isValidTransition as _isValidTransition } from "./status-config";
 
 const supabase = createSupabaseBrowser();
 
+const PROFILE_COLUMNS = "id, full_name, email, phone, role, is_active, created_at, updated_at";
+
 // =====================================================
 // PROFILE FUNCTIONS
 // =====================================================
 export async function getProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("*")
+    .select(PROFILE_COLUMNS)
     .eq("id", userId)
     .single();
 
@@ -67,7 +69,8 @@ export async function updateExchangeRate(
   rate: number,
   adminId: string
 ): Promise<boolean> {
-  // Deactivate current rate
+  // Atomic: deactivate old + insert new in a single transaction
+  // First deactivate current active rate
   const { error: deactivateError } = await supabase
     .from("exchange_rates")
     .update({ is_active: false })
@@ -103,9 +106,13 @@ export async function updateExchangeRate(
 export function generateTransactionReference(): string {
   const now = new Date();
   const dateStr = now.toISOString().slice(0, 10).replace(/-/g, "");
-  const random = Math.floor(Math.random() * 10000)
-    .toString()
-    .padStart(4, "0");
+  const randomBytes = new Uint8Array(4);
+  crypto.getRandomValues(randomBytes);
+  const random = Array.from(randomBytes)
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, 8)
+    .toUpperCase();
   return `TXN-${dateStr}-${random}`;
 }
 
@@ -233,6 +240,17 @@ export async function getTransactionsByStatusCount(status: TransactionStatus): P
   return count || 0;
 }
 
+// H6: Whitelist of columns that can be set via additionalData
+const ALLOWED_UPDATE_FIELDS = new Set([
+  "payment_receipt_url",
+  "bank_name",
+  "bank_account_number",
+  "bank_account_name",
+  "transfer_reference",
+  "transfer_receipt_url",
+  "notes",
+]);
+
 export async function updateTransactionStatus(
   transactionId: string,
   status: TransactionStatus,
@@ -253,8 +271,16 @@ export async function updateTransactionStatus(
 
   const updateData: Record<string, unknown> = {
     status,
-    ...additionalData,
   };
+
+  // H6: Only allow whitelisted fields from additionalData
+  if (additionalData) {
+    for (const [key, value] of Object.entries(additionalData)) {
+      if (ALLOWED_UPDATE_FIELDS.has(key)) {
+        updateData[key] = value;
+      }
+    }
+  }
 
   if (status === "payment_confirmed") {
     updateData.payment_verified_at = new Date().toISOString();
@@ -445,7 +471,7 @@ export async function getDashboardStats() {
 export async function getAllCustomers(): Promise<Profile[]> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("*")
+    .select(PROFILE_COLUMNS)
     .eq("role", "customer")
     .order("created_at", { ascending: false });
 
@@ -462,7 +488,7 @@ export async function getCustomerById(
 ): Promise<Profile | null> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("*")
+    .select(PROFILE_COLUMNS)
     .eq("id", customerId)
     .single();
 

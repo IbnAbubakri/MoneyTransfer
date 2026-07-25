@@ -12,7 +12,7 @@ export const STATUS_CONFIG: Record<TransactionStatus, { label: string; color: st
   rejected: { label: "Rejected", color: "text-destructive bg-destructive/10", icon: XCircle },
 };
 
-export const STATUS_DESCRIPTIONS: Partial<Record<string, string>> = {
+export const STATUS_DESCRIPTIONS: Record<TransactionStatus, string> = {
   waiting_for_payment: "Please make your SAR payment and upload the receipt.",
   payment_under_review: "We're verifying your payment. This usually takes 2-3 minutes.",
   payment_confirmed: "Payment confirmed. Please provide your Nigerian bank details.",
@@ -29,7 +29,7 @@ export function getStatusConfig(status: TransactionStatus | string) {
 }
 
 export function getStatusDescription(status: TransactionStatus | string) {
-  return STATUS_DESCRIPTIONS[status] || "";
+  return STATUS_DESCRIPTIONS[status as TransactionStatus] || "";
 }
 
 export const VALID_TRANSITIONS: Record<TransactionStatus, TransactionStatus[]> = {
