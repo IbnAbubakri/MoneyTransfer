@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkLoginLockout, recordFailedLoginAttempt, checkMultiIpAttack, recordFailedLoginByIp } from "@/middleware";
+import { checkLoginLockout, recordFailedLoginAttempt, checkMultiIpAttack, recordFailedLoginByIp, clearFailedLoginAttempts } from "@/middleware";
 
 export async function POST(request: NextRequest) {
   try {
@@ -35,6 +35,11 @@ export async function POST(request: NextRequest) {
       await recordFailedLoginAttempt(email, ip);
       await recordFailedLoginByIp(email, ip);
       return NextResponse.json({ recorded: true });
+    }
+
+    if (action === "success") {
+      await clearFailedLoginAttempts(email);
+      return NextResponse.json({ cleared: true });
     }
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
