@@ -20,7 +20,7 @@ function resolveClientKey(request: NextRequest): string {
   return `${ip}:${(hash >>> 0).toString(36)}`;
 }
 
-// ── Atomic rate limiter (Supabase-backed, upsert) ─────────────────────
+// ── Fast rate limiter — single upsert per request ──────────────────────
 async function checkRateLimit(
   key: string,
   maxRequests: number,
@@ -29,14 +29,7 @@ async function checkRateLimit(
   const now = Date.now();
   const windowStart = now - windowMs;
 
-  // Clean expired entries
-  await supabaseAdmin
-    .from("rate_limits")
-    .delete()
-    .eq("key", key)
-    .lt("window_start", windowStart);
-
-  // Try to increment existing counter
+  // Single read: check current count
   const { data: existing } = await supabaseAdmin
     .from("rate_limits")
     .select("count, window_start")
@@ -44,46 +37,31 @@ async function checkRateLimit(
     .gt("window_start", windowStart)
     .single();
 
+  if (existing && existing.count >= maxRequests) {
+    const retryAfterMs = existing.window_start + windowMs - now;
+    return { allowed: false, retryAfterMs: Math.max(retryAfterMs, 0) };
+  }
+
+  // Upsert: insert new row or increment existing (fire-and-forget cleanup for stale rows)
   if (existing) {
-    if (existing.count >= maxRequests) {
-      const retryAfterMs = existing.window_start + windowMs - now;
-      return { allowed: false, retryAfterMs: Math.max(retryAfterMs, 0) };
-    }
+    await supabaseAdmin
+      .from("rate_limits")
+      .update({ count: existing.count + 1 })
+      .eq("key", key)
+      .eq("window_start", existing.window_start);
+  } else {
+    // First request in window — insert. Stale cleanup happens async.
+    await supabaseAdmin
+      .from("rate_limits")
+      .upsert({ key, count: 1, window_start: now }, { onConflict: "key" });
+    // Background: clean expired entries for this key (non-blocking)
+    void supabaseAdmin
+      .from("rate_limits")
+      .delete()
+      .eq("key", key)
+      .lt("window_start", windowStart);
   }
 
-  // Atomic increment — upsert handles first-insert; lt() guard prevents over-limit
-  const { error: insertError } = await supabaseAdmin
-    .from("rate_limits")
-    .upsert({ key, count: 1, window_start: now }, { onConflict: "key" });
-
-  if (insertError) {
-    // Conflict = another request inserted first. Try atomic increment.
-    const { data: current } = await supabaseAdmin
-      .from("rate_limits")
-      .select("count, window_start")
-      .eq("key", key)
-      .gt("window_start", windowStart)
-      .single();
-
-    if (!current || current.count >= maxRequests) {
-      const retryMs = current ? current.window_start + windowMs - now : 1000;
-      return { allowed: false, retryAfterMs: Math.max(retryMs, 0) };
-    }
-
-    const { error: incrError } = await supabaseAdmin
-      .from("rate_limits")
-      .update({ count: current.count + 1 })
-      .eq("key", key)
-      .eq("window_start", current.window_start)
-      .lt("count", maxRequests);
-
-    if (incrError) {
-      return { allowed: false, retryAfterMs: 1000 };
-    }
-    return { allowed: true, retryAfterMs: 0 };
-  }
-
-  // Upsert succeeded (new row inserted with count: 1)
   return { allowed: true, retryAfterMs: 0 };
 }
 
@@ -118,27 +96,24 @@ export async function checkLoginLockout(email: string, _ip: string): Promise<{ a
 export async function recordFailedLoginAttempt(email: string, _ip: string): Promise<void> {
   const lockoutKey = `lockout:${encodeEmailForLockout(email)}`;
   const now = Date.now();
-  const windowMs = 30 * 60_000;
 
-  const { error: insertError } = await supabaseAdmin
+  const { data: existing } = await supabaseAdmin
     .from("rate_limits")
-    .upsert({ key: lockoutKey, count: 1, window_start: now }, { onConflict: "key" });
+    .select("count, window_start")
+    .eq("key", lockoutKey)
+    .gt("window_start", now - 30 * 60_000)
+    .single();
 
-  if (insertError) {
-    const { data: existing } = await supabaseAdmin
+  if (existing) {
+    await supabaseAdmin
       .from("rate_limits")
-      .select("count, window_start")
+      .update({ count: existing.count + 1 })
       .eq("key", lockoutKey)
-      .gt("window_start", now - windowMs)
-      .single();
-
-    if (existing) {
-      await supabaseAdmin
-        .from("rate_limits")
-        .update({ count: existing.count + 1 })
-        .eq("key", lockoutKey)
-        .eq("window_start", existing.window_start);
-    }
+      .eq("window_start", existing.window_start);
+  } else {
+    await supabaseAdmin
+      .from("rate_limits")
+      .upsert({ key: lockoutKey, count: 1, window_start: now }, { onConflict: "key" });
   }
 }
 
@@ -168,31 +143,24 @@ export async function recordFailedLoginByIp(email: string, ip: string): Promise<
   const key = `failed_login:${encodeEmailForLockout(email)}:${ip}`;
   const now = Date.now();
 
-  const { error: insertError } = await supabaseAdmin
+  const { data: existing } = await supabaseAdmin
     .from("rate_limits")
-    .upsert({ key, count: 1, window_start: now }, { onConflict: "key" });
+    .select("count, window_start")
+    .eq("key", key)
+    .gt("window_start", now - 3_600_000)
+    .single();
 
-  if (insertError) {
-    const { data: existing } = await supabaseAdmin
+  if (existing) {
+    await supabaseAdmin
       .from("rate_limits")
-      .select("count, window_start")
+      .update({ count: existing.count + 1 })
       .eq("key", key)
-      .gt("window_start", now - 3_600_000)
-      .single();
-
-    if (existing) {
-      await supabaseAdmin
-        .from("rate_limits")
-        .update({ count: existing.count + 1 })
-        .eq("key", key)
-        .eq("window_start", existing.window_start);
-    }
+      .eq("window_start", existing.window_start);
+  } else {
+    await supabaseAdmin
+      .from("rate_limits")
+      .upsert({ key, count: 1, window_start: now }, { onConflict: "key" });
   }
-}
-
-// ── Security headers (middleware-level, minimal set) ───────────────────
-function addSecurityHeaders(response: NextResponse): NextResponse {
-  return response;
 }
 
 // ── Refresh Supabase session from cookie ────────────────────────────
@@ -222,130 +190,72 @@ async function refreshSession(request: NextRequest, response: NextResponse) {
 // ── Main middleware ──────────────────────────────────────────────────
 export async function middleware(request: NextRequest) {
   const rawPathname = request.nextUrl.pathname;
-  // M1: Normalize pathname — strip trailing slashes for consistent matching
   const pathname = rawPathname.endsWith("/") && rawPathname.length > 1
     ? rawPathname.slice(0, -1)
     : rawPathname;
 
-  let response = NextResponse.next({ request: { headers: request.headers } });
+  const response = NextResponse.next({ request: { headers: request.headers } });
 
-  response = addSecurityHeaders(response);
+  const isApiRoute = pathname.startsWith("/api/");
 
-  const clientKey = resolveClientKey(request);
+  // ── API-only rate limiting (page renders are NOT rate-limited) ──────
+  if (isApiRoute) {
+    const clientKey = resolveClientKey(request);
 
-  // Login: 10 requests per 15 minutes per client
-  if (pathname === "/login" || pathname === "/api/auth/login") {
-    const { allowed, retryAfterMs } = await checkRateLimit(`login:${clientKey}`, 10, 900_000);
-    if (!allowed) {
-      return addSecurityHeaders(
-        NextResponse.json(
-          { error: "Too many login attempts. Please try again later." },
-          {
-            status: 429,
-            headers: {
-              "Retry-After": String(Math.ceil(retryAfterMs / 1000)),
-            },
-          }
-        )
-      );
-    }
-  }
-
-  // Forgot-password: 3 requests per 15 minutes per client
-  if (pathname === "/forgot-password") {
-    const { allowed, retryAfterMs } = await checkRateLimit(`forgot:${clientKey}`, 3, 900_000);
-    if (!allowed) {
-      return addSecurityHeaders(
-        NextResponse.json(
-          { error: "Too many reset attempts. Please try again later." },
-          {
-            status: 429,
-            headers: {
-              "Retry-After": String(Math.ceil(retryAfterMs / 1000)),
-            },
-          }
-        )
-      );
-    }
-  }
-
-  // Chat API: 30 requests per 5 minutes per client
-  if (pathname === "/api/chat") {
-    const { allowed, retryAfterMs } = await checkRateLimit(`chat:${clientKey}`, 30, 300_000);
-    if (!allowed) {
-      return addSecurityHeaders(
-        NextResponse.json(
+    if (pathname === "/api/chat") {
+      const { allowed, retryAfterMs } = await checkRateLimit(`chat:${clientKey}`, 30, 300_000);
+      if (!allowed) {
+        return NextResponse.json(
           { error: "Too many requests. Please slow down." },
-          {
-            status: 429,
-            headers: {
-              "Retry-After": String(Math.ceil(retryAfterMs / 1000)),
-            },
-          }
-        )
-      );
+          { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } }
+        );
+      }
     }
-  }
 
-  // Receipt API: 60 requests per 5 minutes per client
-  if (pathname === "/api/receipt") {
-    const { allowed, retryAfterMs } = await checkRateLimit(`receipt:${clientKey}`, 60, 300_000);
-    if (!allowed) {
-      return addSecurityHeaders(
-        NextResponse.json(
+    if (pathname === "/api/receipt") {
+      const { allowed, retryAfterMs } = await checkRateLimit(`receipt:${clientKey}`, 60, 300_000);
+      if (!allowed) {
+        return NextResponse.json(
           { error: "Too many requests. Please slow down." },
-          {
-            status: 429,
-            headers: {
-              "Retry-After": String(Math.ceil(retryAfterMs / 1000)),
-            },
-          }
-        )
-      );
+          { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } }
+        );
+      }
     }
-  }
 
-  // C3-C5: Rate limit public API routes
-  if (pathname === "/api/auth/check-role") {
-    const { allowed, retryAfterMs } = await checkRateLimit(`check-role:${clientKey}`, 10, 900_000);
-    if (!allowed) {
-      return addSecurityHeaders(
-        NextResponse.json(
+    if (pathname === "/api/auth/check-role") {
+      const { allowed, retryAfterMs } = await checkRateLimit(`check-role:${clientKey}`, 10, 900_000);
+      if (!allowed) {
+        return NextResponse.json(
           { error: "Too many requests." },
           { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } }
-        )
-      );
+        );
+      }
     }
-  }
 
-  if (pathname === "/api/auth/check-lockout") {
-    const { allowed, retryAfterMs } = await checkRateLimit(`check-lockout:${clientKey}`, 20, 900_000);
-    if (!allowed) {
-      return addSecurityHeaders(
-        NextResponse.json(
+    if (pathname === "/api/auth/check-lockout") {
+      const { allowed, retryAfterMs } = await checkRateLimit(`check-lockout:${clientKey}`, 20, 900_000);
+      if (!allowed) {
+        return NextResponse.json(
           { error: "Too many requests." },
           { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } }
-        )
-      );
+        );
+      }
     }
-  }
 
-  if (pathname === "/api/audit/login") {
-    const { allowed, retryAfterMs } = await checkRateLimit(`audit-login:${clientKey}`, 20, 900_000);
-    if (!allowed) {
-      return addSecurityHeaders(
-        NextResponse.json(
+    if (pathname === "/api/audit/login") {
+      const { allowed, retryAfterMs } = await checkRateLimit(`audit-login:${clientKey}`, 20, 900_000);
+      if (!allowed) {
+        return NextResponse.json(
           { error: "Too many requests." },
           { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } }
-        )
-      );
+        );
+      }
     }
   }
 
   // ── Auth-gated routes ──────────────────────────────────────────
   const isDashboardRoute = pathname.startsWith("/dashboard");
   const isAdminRoute = pathname.startsWith("/admin");
-  const isApiRoute = pathname.startsWith("/api/");
   const isPublicApiRoute = pathname === "/api/auth/check-role" || pathname === "/api/auth/check-lockout" || pathname === "/api/audit/login";
 
   if (isDashboardRoute || isAdminRoute || (isApiRoute && !isPublicApiRoute)) {
@@ -358,18 +268,14 @@ export async function middleware(request: NextRequest) {
 
     if (error || !user) {
       if (isApiRoute) {
-        return NextResponse.json(
-          { error: "Unauthorized" },
-          { status: 401 }
-        );
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
-      // Admin routes: let client-side layout show AdminLoginForm (no redirect to avoid loop)
       if (!isAdminRoute) {
         const url = new URL("/login", request.url);
         url.searchParams.set("redirect", pathname);
         return NextResponse.redirect(url);
       }
-      // Fall through — layout.tsx will show the login form
+      // Fall through — admin layout.tsx will show the login form
     } else if (isAdminRoute) {
       const { data: profile } = await supabase
         .from("profiles")
@@ -398,9 +304,5 @@ export const config = {
     "/api/auth/:path*",
     "/api/admin/:path*",
     "/api/audit/:path*",
-    "/login",
-    "/signup",
-    "/forgot-password",
-    "/reset-password",
   ],
 };
